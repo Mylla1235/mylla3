@@ -1,0 +1,895 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title> Jogo da Memória ENEM — Final</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@1,700&family=Source+Code+Pro:wght@600&display=swap" rel="stylesheet">
+<style>
+:root{
+/* MODIFICADO: Gradientes com opacidade (rgba) de 85% para a imagem de fundo ser visível */
+--lilac-bg: linear-gradient(135deg,rgba(232,214,251,0.85),rgba(215,199,245,0.85));
+--lilac-dark: #8e66c9;
+--baby-blue: #a7d8f7;
+--pink-bg: linear-gradient(135deg,rgba(255,209,232,0.85),rgba(255,183,213,0.85));
+--pink-dark: #d85f96;
+--blue-bg: linear-gradient(135deg,rgba(191,232,255,0.85),rgba(142,199,255,0.85));
+--blue-dark:#2b7fb2;
+--red-bg: linear-gradient(135deg,rgba(255,214,214,0.85),rgba(255,179,179,0.85));
+--red-dark:#c94a4a;
+--card-back: #c8a2c8;
+--card-dark: #7b2cbf;
+--text-on-bg: #1a1a1a;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{
+font-family: "Source Code Pro", monospace;
+/* ALTERADO: Fundo agora é transparente */
+background: transparent;
+color:#111;
+display:flex;
+align-items:stretch;
+justify-content:center;
+/* REMOVIDO: transition:background 0.35s; (Movido para #color-overlay) */
+min-height:100vh;
+}
+
+/* NOVO: Div de background de imagem */
+#background-image {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    z-index: -2; /* Fica no fundo */
+    background-image: url('https://i.pinimg.com/1200x/21/dd/98/21dd98028cff30fc99ea3029ff86d4ea.jpg');
+    background-size: cover;
+    background-position: center;
+    filter: blur(2px) grayscale(10%); /* Efeito sutil para não distrair */
+}
+/* NOVO: Div de sobreposição de cor (color-overlay) */
+#color-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    z-index: -1; /* Fica entre a imagem e o conteúdo */
+    /* A cor será definida pelo JS em setTheme() */
+    transition: background 0.35s;
+}
+
+/* App container */
+.app{
+width:100%;
+max-width:1100px;
+margin:20px;
+/* CORRIGIDO: Opacidade para o app-container para ver um pouco mais da sobreposição de cor */
+background:rgba(255,255,255,0.2);
+padding:18px;
+border-radius:12px;
+box-shadow:0 8px 30px rgba(0,0,0,0.08);
+/* Garante que o conteúdo fique visível acima da sobreposição */
+position: relative;
+z-index: 10;
+}
+/* common */
+.header{display:flex;align-items:center;justify-content:space-between;gap:12px;}
+.title{font-family:'Playfair Display',serif;font-style:italic;font-weight:700;font-size:1.6rem}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.btn{padding:8px 12px;border-radius:8px;border:none;cursor:pointer;font-weight:700}
+.btn-ghost{background:transparent;border:2px solid rgba(255,255,255,0.12)}
+.small{padding:6px 8px;font-size:0.9rem}
+.hidden{display:none}
+
+/* screens */
+.screen{padding:18px;min-height:60vh;display:none;flex-direction:column;align-items:center;justify-content:center}
+.screen.active{display:flex}
+
+/* menu */
+.controls{margin-top:18px;display:flex;gap:12px;flex-wrap:wrap;align-items:center;justify-content:center}
+.input{padding:8px 10px;border-radius:8px;border:1px solid rgba(0,0,0,0.08);min-width:160px}
+
+/* reading */
+.readingBox{width:95%;max-width:900px;background:rgba(255,255,255,0.95);color:#2b0066;padding:18px;border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,0.06);text-align:left}
+.readingText{line-height:1.45}
+
+/* game */
+.meta{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-top:14px;justify-content:center}
+.status{background:rgba(255,255,255,0.9);color:#1b0b3a;padding:8px 12px;border-radius:8px;min-width:120px;text-align:center}
+.game-board{display:grid;gap:12px;justify-content:center;margin-top:18px}
+.card{width:110px;height:110px;perspective:700px;cursor:pointer}
+.card-inner{width:100%;height:100%;position:relative;transition:transform 0.45s;transform-style:preserve-3d}
+.card.flipped .card-inner{transform:rotateY(180deg)}
+.face{position:absolute;width:100%;height:100%;border-radius:10px;backface-visibility:hidden;display:flex;align-items:center;justify-content:center;padding:8px;text-align:center;font-weight:700;font-size:0.88rem;box-shadow:0 6px 18px rgba(0,0,0,0.12)}
+.front{background:#fff;color:var(--card-dark)}
+.back{background:var(--card-back);color:#fff;transform:rotateY(180deg);font-size:0.85rem;}
+
+/* matched */
+.card.matched .back{background:var(--baby-blue);color:#052a40;box-shadow:0 0 18px rgba(151,208,255,0.7)}
+
+/* curiosity */
+.curiosity{margin-top:12px;background:rgba(255,255,255,0.95);color:#2b0066;padding:10px;border-radius:8px;min-height:48px;max-width:900px;}
+
+/* confetti */
+.confetti{position:fixed;width:8px;height:8px;border-radius:50%;pointer-events:none;z-index:9999;animation:fall linear forwards}
+@keyframes fall{0%{transform:translateY(-10vh) rotate(0deg);opacity:1}100%{transform:translateY(110vh) rotate(720deg);opacity:0}}
+
+/* end screen */
+.endMessage{font-size:2.2rem;font-weight:800;margin-bottom:8px}
+.bigScore{font-size:1.6rem;font-weight:700;margin-bottom:12px}
+
+/* player selector in duel */
+.player-buttons{display:flex;gap:8px;margin-top:8px}
+.player-toggle{padding:8px 12px;border-radius:8px;border:2px solid rgba(0,0,0,0.06);background:rgba(255,255,255,0.95);cursor:pointer;font-weight:700}
+.player-toggle.active{box-shadow:0 4px 14px rgba(0,0,0,0.12);transform:translateY(-2px)}
+
+/* footer small text */
+.smallNote{margin-top:10px;color:rgba(0,0,0,0.45);font-size:0.9rem}
+</style>
+</head>
+<body>
+<div id="background-image"></div>
+<div id="color-overlay"></div>
+<div class="app">
+<div class="header">
+<div class="title"> Jogo da Memória — ENEM</div>
+<div class="row">
+<div id="currentThemeLabel" class="smallNote">Tema: —</div>
+</div>
+</div>
+
+<section id="menuScreen" class="screen active" aria-label="menu">
+<div style="text-align:center">
+<div style="font-weight:700;margin-bottom:8px">Escolha modo e preencha nomes</div>
+<div class="row">
+<button id="modeSoloBtn" class="btn btn-ghost">Solo</button>
+<button id="modeDuoBtn" class="btn btn-ghost">Dupla</button>
+</div>
+
+<div class="controls">
+<input id="soloName" class="input" placeholder="Seu nome (Solo)">
+<input id="duoName1" class="input hidden" placeholder="Nome Player 1">
+<input id="duoName2" class="input hidden" placeholder="Nome Player 2">
+</div>
+
+<div style="margin-top:12px;font-weight:700">Nível</div>
+<div class="controls">
+<button class="btn levelBtn" data-level="easy">Fácil (60s, 3 pares)</button>
+<button class="btn levelBtn" data-level="medium">Médio (90s, 4 pares)</button>
+<button class="btn levelBtn" data-level="hard">Difícil (70s, 6 pares)</button>
+</div>
+
+<div style="margin-top:12px;font-weight:700">Visual</div>
+<div class="controls">
+<button class="btn colorBtn" data-color="lilac">Lilás</button>
+<button class="btn colorBtn" data-color="pink">Rosa</button>
+<button class="btn colorBtn" data-color="blue">Azul</button>
+<button class="btn colorBtn" data-color="red">Vermelho</button>
+</div>
+
+<div style="margin-top:14px" class="controls">
+<button id="dailyBtn" class="btn">Desafio Diário</button>
+<button id="startBtn" class="btn">Iniciar Jogo</button>
+</div>
+<div class="smallNote">O modo escolhido bloqueia alternância durante a partida.</div>
+</div>
+</section>
+
+<section id="dailyScreen" class="screen">
+<div class="readingBox" style="text-align:center">
+<h2> Desafio Diário</h2>
+<p>Aceite um bônus para a primeira rodada:</p>
+<div style="display:flex;gap:10px;justify-content:center;margin-top:10px">
+<button id="dailySecBtn" class="btn">+3 segundos</button>
+<button id="dailyPtsBtn" class="btn">+5 pontos</button>
+<button id="dailySkipBtn" class="btn btn-ghost">Pular</button>
+</div>
+<div class="smallNote">Aparece só no início, uma vez por sessão.</div>
+</div>
+</section>
+
+<section id="readingScreen" class="screen">
+<div class="readingBox">
+<h2 id="readingTitle"> Leitura Rápida — Tema</h2>
+<div id="readingText" class="readingText"></div>
+<div style="display:flex;gap:10px;justify-content:center;margin-top:12px">
+<button id="skipReadingBtn" class="btn">Pular e Jogar</button>
+</div>
+</div>
+</section>
+
+<section id="gameScreen" class="screen">
+<div class="meta">
+<div class="status" id="roundLabel">Rodada 1 / 3</div>
+<div class="status" id="timerLabel"> 00:00</div>
+<div class="status" id="scoreLabel">Pontuação: 0</div>
+</div>
+
+<div id="gameBoard" class="game-board" aria-live="polite"></div>
+<div id="curiosity" class="curiosity" aria-live="polite"></div>
+</section>
+
+<section id="duoScreen" class="screen">
+<div class="meta">
+<div class="status" id="roundLabelD">Rodada 1 / 3</div>
+<div class="status" id="timerLabelD"> 00:00</div>
+<div class="status" id="scoreLabelD">P1: 0 — P2: 0</div>
+</div>
+
+<div class="player-buttons" style="margin-top:8px">
+<button id="player1Toggle" class="player-toggle">P1</button>
+<button id="player2Toggle" class="player-toggle">P2</button>
+</div>
+
+<div id="gameBoardDuo" class="game-board" aria-live="polite"></div>
+<div id="curiosityD" class="curiosity"></div>
+</section>
+
+<section id="endScreen" class="screen">
+<div style="text-align:center">
+<div id="finalMessage" class="endMessage"></div>
+<div id="finalScore" class="bigScore"></div>
+<div style="display:flex;gap:10px;justify-content:center">
+<button id="replayBtn" class="btn"> Jogar Novamente</button>
+<button id="homeBtn" class="btn btn-ghost"> Voltar ao Início</button>
+</div>
+</div>
+</section>
+
+<div style="height:8px"></div>
+</div>
+
+<script>
+// ====== DATA: topics and cards ======
+const bank = [
+{
+theme: "Ciências Humanas",
+reading: "A Revolução Industrial transformou modos de produção; o Iluminismo valorizou razão e direitos; constituições estabelecem regras e garantias; colonialismo e ditaduras marcaram conflitos; globalização conecta mercados e culturas.",
+pairs: [
+{term:"Revolução Industrial", pair:"Mudança econômica e social", curiosity:"Transformou trabalho e produção."},
+{term:"Iluminismo", pair:"Movimento filosófico", curiosity:"Valorizou razão e direitos."},
+{term:"Constituição", pair:"Lei máxima do país", curiosity:"Define direitos e deveres."},
+{term:"Ditadura", pair:"Governo autoritário", curiosity:"Suspende eleições e liberdades."},
+{term:"Colonialismo", pair:"Dominação estrangeira", curiosity:"Impactou culturas locais."},
+{term:"Globalização", pair:"Integração mundial", curiosity:"Facilita comércio e comunicação."},
+{term:"Feudalismo", pair:"Sistema medieval", curiosity:"Economia baseada em terras."},
+{term:"Capitalismo", pair:"Sistema econômico", curiosity:"Busca lucro e propriedade privada."}
+]
+},
+{
+theme: "Português",
+reading: "Metáfora compara realidades; adjetivos qualificam; verbos marcam ação; advérbios ajustam modo/tempo; pronomes substituem nomes; pontuação organiza o sentido.",
+pairs: [
+{term:"Metáfora", pair:"Figura de linguagem", curiosity:"Enriquece o texto."},
+{term:"Adjetivo", pair:"Caracteriza substantivo", curiosity:"Expressa qualidades."},
+{term:"Verbo", pair:"Expressa ação", curiosity:"Núcleo do predicado."},
+{term:"Advérbio", pair:"Modifica verbo", curiosity:"Indica modo/tempo/lugar."},
+{term:"Pronomes", pair:"Substituem nomes", curiosity:"Evitam repetição."},
+{term:"Pontuação", pair:"Sinaliza pausas", curiosity:"Muda sentido de frases."},
+{term:"Sujeito", pair:"Quem faz a ação", curiosity:"Pode ser simples ou composto."},
+{term:"Predicado", pair:"O que se declara", curiosity:"Complementa o sujeito."}
+]
+},
+{
+theme: "Matemática",
+reading: "Funções relacionam variáveis; polígonos têm vários lados; radiciação é operação inversa da potenciação; equações resolvem incógnitas; probabilidade mede chance; porcentagem é parte de 100.",
+pairs: [
+{term:"Função", pair:"Relação entre variáveis", curiosity:"Base da análise matemática."},
+{term:"Polígonos", pair:"Figuras com lados", curiosity:"Ex: triângulo, quadrado."},
+{term:"Radiciação", pair:"Operação inversa", curiosity:"Ex: raiz quadrada."},
+{term:"Equação", pair:"Igualdade com incógnita", curiosity:"Resolver x é achar a solução."},
+{term:"Probabilidade", pair:"Chance de evento", curiosity:"Valor entre 0 e 1."},
+{term:"Porcentagem", pair:"Parte por 100", curiosity:"Usada em descontos e aumentos."},
+{term:"Área", pair:"Espaço interno", curiosity:"Fórmulas variam por forma."},
+{term:"Perímetro", pair:"Soma dos lados", curiosity:"Mede contorno da figura."}
+]
+}
+];
+
+// ====== UI refs ======
+const menuScreen = document.getElementById('menuScreen');
+const dailyScreen = document.getElementById('dailyScreen');
+const readingScreen = document.getElementById('readingScreen');
+const gameScreen = document.getElementById('gameScreen');
+const duoScreen = document.getElementById('duoScreen');
+const endScreen = document.getElementById('endScreen');
+const currentThemeLabel = document.getElementById('currentThemeLabel');
+/* NOVO: Referência para o overlay de cor */
+const colorOverlay = document.getElementById('color-overlay');
+
+const startBtn = document.getElementById('startBtn');
+const dailyBtn = document.getElementById('dailyBtn');
+const dailySecBtn = document.getElementById('dailySecBtn');
+const dailyPtsBtn = document.getElementById('dailyPtsBtn');
+const dailySkipBtn = document.getElementById('dailySkipBtn');
+
+const skipReadingBtn = document.getElementById('skipReadingBtn');
+const readingText = document.getElementById('readingText');
+const readingTitle = document.getElementById('readingTitle');
+
+const gameBoard = document.getElementById('gameBoard');
+const roundLabel = document.getElementById('roundLabel');
+const timerLabel = document.getElementById('timerLabel');
+const scoreLabel = document.getElementById('scoreLabel');
+const curiosity = document.getElementById('curiosity');
+
+const gameBoardDuo = document.getElementById('gameBoardDuo');
+const roundLabelD = document.getElementById('roundLabelD');
+const timerLabelD = document.getElementById('timerLabelD');
+const scoreLabelD = document.getElementById('scoreLabelD');
+const curiosityD = document.getElementById('curiosityD');
+const player1Toggle = document.getElementById('player1Toggle');
+const player2Toggle = document.getElementById('player2Toggle');
+
+const finalMessage = document.getElementById('finalMessage');
+const finalScore = document.getElementById('finalScore');
+const replayBtn = document.getElementById('replayBtn');
+const homeBtn = document.getElementById('homeBtn');
+
+const modeSoloBtn = document.getElementById('modeSoloBtn');
+const modeDuoBtn = document.getElementById('modeDuoBtn');
+const soloNameInput = document.getElementById('soloName');
+const duoName1Input = document.getElementById('duoName1');
+const duoName2Input = document.getElementById('duoName2');
+
+const levelButtons = document.querySelectorAll('.levelBtn');
+const colorButtons = document.querySelectorAll('.colorBtn');
+
+// ====== State ======
+let appState = {
+mode: 'solo', // 'solo' or 'duo'
+level: 'easy', // easy/medium/hard
+themeColor: 'lilac', // lilac/pink/blue/red
+dailyTaken: false,
+dailyBonus: {seconds:0, points:0},
+roundIndex: 0, // 0..2 (3 rounds)
+timer: null,
+timeLeft: 0,
+// Solo
+solo: { name:'', score:0 },
+// Duo
+duo: { name1:'', name2:'', score1:0, score2:0, activePlayer:1, timeLeftP1: 0, timeLeftP2: 0 },
+// board state
+boardCards: [], // array of {text,id,curiosity,type}
+flipped: [], // currently flipped
+lock: false
+};
+
+// ====== Level config ======
+const levelConfig = {
+easy: {pairs:3, time:60, addOnMatch:true},
+medium: {pairs:4, time:90, addOnMatch:true},
+hard: {pairs:6, time:70, addOnMatch:false}
+};
+
+// ====== Helpers ======
+function showScreen(screen){
+[menuScreen,dailyScreen,readingScreen,gameScreen,duoScreen,endScreen].forEach(s=>s.classList.remove('active'));
+screen.classList.add('active');
+}
+function shuffle(array){return array.sort(()=>Math.random()-0.5)}
+function getGridCols(totalCards){
+// symmetrical layout: 6 cards => 3 cols; 8 => 4 cols; 12 => 4 cols (4x3)
+if(totalCards===6) return 3;
+if(totalCards===8) return 4;
+if(totalCards===12) return 4;
+return Math.ceil(Math.sqrt(totalCards));
+}
+/* MODIFICADO: Aplica o gradiente ao novo elemento #color-overlay */
+function setTheme(color){
+appState.themeColor = color;
+currentThemeLabel.textContent = `Visual: ${color}`;
+if(color==='lilac'){
+    colorOverlay.style.background = "var(--lilac-bg)";
+    document.documentElement.style.setProperty('--card-back','#c8a2c8');
+    document.documentElement.style.setProperty('--card-dark','#7b2cbf');
+}
+if(color==='pink'){
+    colorOverlay.style.background = "var(--pink-bg)";
+    document.documentElement.style.setProperty('--card-back','#ff9ecb');
+    document.documentElement.style.setProperty('--card-dark','#d85f96');
+}
+if(color==='blue'){
+    colorOverlay.style.background = "var(--blue-bg)";
+    document.documentElement.style.setProperty('--card-back','#8ec7ff');
+    document.documentElement.style.setProperty('--card-dark','#2b7fb2');
+}
+if(color==='red'){
+    colorOverlay.style.background = "var(--red-bg)";
+    document.documentElement.style.setProperty('--card-back','#ffb3b3');
+    document.documentElement.style.setProperty('--card-dark','#c94a4a');
+}
+// Remove o antigo background do body (que agora é transparente)
+document.body.style.background = 'transparent';
+}
+
+// confetti utility
+function spawnConfetti(count=40){
+const cols = ['#99cfff','#6bb1ff','#4da6ff','#3399ff','#1a3d6c'];
+for(let i=0;i<count;i++){
+const el = document.createElement('div');
+el.className='confetti';
+el.style.background = cols[Math.floor(Math.random()*cols.length)];
+el.style.left = Math.random()*window.innerWidth + 'px';
+el.style.width = el.style.height = (Math.random()*8 + 6) + 'px';
+el.style.animationDuration = (Math.random()*2 + 2) + 's';
+document.body.appendChild(el);
+setTimeout(()=>el.remove(), 4200);
+}
+}
+
+// temporarily change whole background to baby-blue then revert
+function flashBabyBlue(duration=900){
+/* MODIFICADO: Flashes de cor agora usam o #color-overlay */
+const prev = colorOverlay.style.background;
+colorOverlay.style.background = 'var(--baby-blue)';
+setTimeout(()=>{
+    setTheme(appState.themeColor);
+}, duration);
+}
+
+// ====== Menu actions & wiring ======
+modeSoloBtn.addEventListener('click', ()=>{
+appState.mode='solo';
+modeSoloBtn.classList.add('active'); modeDuoBtn.classList.remove('active');
+soloNameInput.classList.remove('hidden');
+duoName1Input.classList.add('hidden'); duoName2Input.classList.add('hidden');
+// lock switching: once game starts we won't allow mode change - visual hint only
+});
+modeDuoBtn.addEventListener('click', ()=>{
+appState.mode='duo';
+modeDuoBtn.classList.add('active'); modeSoloBtn.classList.remove('active');
+soloNameInput.classList.add('hidden');
+duoName1Input.classList.remove('hidden'); duoName2Input.classList.remove('hidden');
+});
+
+levelButtons.forEach(btn=>{
+btn.addEventListener('click', (e)=>{
+levelButtons.forEach(b=>b.classList.remove('active'));
+e.currentTarget.classList.add('active');
+appState.level = e.currentTarget.dataset.level;
+});
+});
+colorButtons.forEach(btn=>{
+btn.addEventListener('click', (e)=>{
+colorButtons.forEach(b=>b.classList.remove('active'));
+e.currentTarget.classList.add('active');
+setTheme(e.currentTarget.dataset.color);
+});
+});
+
+// NOVO: Função para ler nomes e atualizar toggles
+function setPlayerNamesAndToggles(){
+    // set names
+    if(appState.mode==='solo'){
+        appState.solo.name = soloNameInput.value.trim() || 'Jogador';
+    } else {
+        appState.duo.name1 = duoName1Input.value.trim() || 'P1';
+        appState.duo.name2 = duoName2Input.value.trim() || 'P2';
+        // Atualiza o texto dos botões de toggle com os nomes reais
+        player1Toggle.textContent = appState.duo.name1;
+        player2Toggle.textContent = appState.duo.name2;
+    }
+}
+
+
+// daily challenge
+dailyBtn.addEventListener('click', ()=> {
+    if(!appState.dailyTaken){ 
+        // Chama a função para garantir que os nomes sejam lidos do input ANTES de ir para a tela daily
+        setPlayerNamesAndToggles(); 
+        showScreen(dailyScreen);
+    }
+});
+dailySecBtn.addEventListener('click', ()=>{
+appState.dailyTaken = true;
+appState.dailyBonus.seconds = 3;
+showReadingScreenAndPrep();
+});
+dailyPtsBtn.addEventListener('click', ()=>{
+appState.dailyTaken = true;
+appState.dailyBonus.points = 5;
+showReadingScreenAndPrep();
+});
+dailySkipBtn.addEventListener('click', ()=>{
+showReadingScreenAndPrep();
+});
+
+// Start game -> set names, go daily or reading
+startBtn.addEventListener('click', ()=>{
+// CHAMA A FUNÇÃO AQUI TAMBÉM para garantir que os nomes estejam setados
+setPlayerNamesAndToggles();
+
+// lock mode selection visually (can't change mid-game)
+modeSoloBtn.disabled = true; modeDuoBtn.disabled = true;
+// go to daily if available
+if(!appState.dailyTaken){
+showScreen(dailyScreen);
+} else {
+showReadingScreenAndPrep();
+}
+});
+
+// helper to go to reading
+function showReadingScreenAndPrep(){
+// reset scores/rounds
+appState.roundIndex = 0;
+appState.solo.score = 0;
+appState.duo.score1 = 0; appState.duo.score2 = 0; appState.duo.activePlayer = 1;
+// Zera os tempos dos jogadores no início
+appState.duo.timeLeftP1 = 0; appState.duo.timeLeftP2 = 0;
+// pre-apply daily point bonus to appropriate player(s)
+if(appState.dailyBonus.points){
+if(appState.mode==='solo') appState.solo.score += appState.dailyBonus.points;
+else { appState.duo.score1 += appState.dailyBonus.points; appState.duo.score2 += appState.dailyBonus.points; }
+}
+// show reading for roundIndex 0
+readingTitle.textContent = ` Leitura Rápida — ${bank[appState.roundIndex].theme}`;
+readingText.innerHTML = `<p>${bank[appState.roundIndex].reading}</p>`;
+skipReadingBtn.disabled = false;
+showScreen(readingScreen);
+}
+
+// skip reading -> start round
+skipReadingBtn.addEventListener('click', ()=>{
+startRound(); // this will hide readingScreen
+});
+
+// ====== Game logic (both solo/duo) ======
+function startRound(){
+// set time
+const cfg = levelConfig[appState.level];
+if(appState.mode === 'solo'){
+appState.timeLeft = cfg.time + (appState.dailyBonus.seconds || 0);
+} else {
+// Modo Dupla começa com 15s para o P1 (e aplica bônus)
+appState.duo.timeLeftP1 = 15 + (appState.dailyBonus.seconds || 0);
+appState.duo.timeLeftP2 = 15; // P2 sempre começa com 15s (sem bônus)
+appState.duo.activePlayer = 1; // P1 começa
+}
+// clear bonuses seconds after applied once
+appState.dailyBonus.seconds = 0;
+// prepare board
+prepareBoardForRound();
+// show correct screen
+if(appState.mode==='solo'){
+updateSoloUI();
+showScreen(gameScreen);
+} else {
+updateDuoUI();
+showScreen(duoScreen);
+}
+// timer starts only now
+startTimer();
+}
+
+function prepareBoardForRound(){
+appState.flipped = []; appState.lock = false;
+const cfg = levelConfig[appState.level];
+const pairsNeeded = cfg.pairs;
+const topic = bank[appState.roundIndex];
+const available = [...topic.pairs];
+// shuffle and pick
+const picked = shuffle(available).slice(0,pairsNeeded);
+// build card array (pair + term)
+const cards = [];
+picked.forEach(p=>{
+cards.push({id:p.term, text:p.term, curiosity:p.curiosity});
+cards.push({id:p.term, text:p.pair, curiosity:p.curiosity});
+});
+appState.boardCards = shuffle(cards);
+// render to correct board
+if(appState.mode==='solo'){
+renderBoard(gameBoard, appState.boardCards);
+} else {
+renderBoard(gameBoardDuo, appState.boardCards);
+}
+}
+
+function renderBoard(container, cards){
+container.innerHTML = '';
+const cols = getGridCols(cards.length);
+container.style.gridTemplateColumns = `repeat(${cols}, 120px)`;
+cards.forEach((c, idx)=>{
+const card = document.createElement('div');
+card.className = 'card';
+card.dataset.id = c.id;
+card.dataset.idx = idx;
+const inner = document.createElement('div'); inner.className='card-inner';
+const front = document.createElement('div'); front.className='face front'; front.textContent='?';
+const back = document.createElement('div'); back.className='face back'; back.textContent=c.text;
+inner.appendChild(front); inner.appendChild(back);
+card.appendChild(inner);
+// click handling differs by mode but flip/core logic same
+card.addEventListener('click', ()=>{
+// No modo Duo, checa se é o jogador ativo para poder clicar
+if(appState.mode === 'duo' && !isPlayerActive()){
+// console.log("Aguarde a sua vez, jogador inativo."); // debug
+return;
+}
+if(appState.lock) return;
+if(card.classList.contains('flipped')||card.classList.contains('matched')) return;
+flipAndHandle(card, c);
+});
+container.appendChild(card);
+});
+}
+
+// retorna true se P1 ou P2 estão ativos
+function isPlayerActive(){
+if(appState.mode === 'solo') return true;
+if(appState.duo.activePlayer === 1 && player1Toggle.classList.contains('active')) return true;
+if(appState.duo.activePlayer === 2 && player2Toggle.classList.contains('active')) return true;
+return false;
+}
+
+// lógica de virar
+function flipAndHandle(cardEl, cardData){
+// mark flipped visually
+cardEl.classList.add('flipped');
+appState.flipped.push({el:cardEl, data:cardData});
+// flash baby-blue as soon as player flips (user asked blue on correct, we will flash only on correct match)
+if(appState.flipped.length===2){
+appState.lock = true;
+setTimeout(()=>{ checkMatch(); }, 700);
+}
+}
+
+function checkMatch(){
+const [a,b] = appState.flipped;
+const cfg = levelConfig[appState.level];
+const isMatch = a.data.id === b.data.id;
+if(isMatch){
+// mark matched
+a.el.classList.add('matched'); b.el.classList.add('matched');
+// award points/time
+if(appState.mode==='solo'){
+appState.solo.score +=5;
+if(cfg.addOnMatch) appState.timeLeft = Math.min(appState.timeLeft + 5, 120);
+scoreLabel.textContent = `Pontuação: ${appState.solo.score}`;
+curiosity.textContent = a.data.curiosity || '';
+} else {
+// which player gets the points? the activePlayer
+const p = appState.duo.activePlayer;
+if(p===1) { appState.duo.score1 +=5; } else { appState.duo.score2 +=5; }
+// No modo Duo, se acertar, o jogador GANHA MAIS 15 SEGUNDOS (e não +5s no tempo do round)
+if(p===1) { appState.duo.timeLeftP1 = Math.min(appState.duo.timeLeftP1 + 15, 60); }
+if(p===2) { appState.duo.timeLeftP2 = Math.min(appState.duo.timeLeftP2 + 15, 60); }
+scoreLabelD.textContent = `${appState.duo.name1}: ${appState.duo.score1} — ${appState.duo.name2}: ${appState.duo.score2}`;
+curiosityD.textContent = a.data.curiosity || '';
+// O jogador ATUAL CONTINUA JOGANDO, não precisa trocar
+}
+// flash background blue and confetti
+flashBabyBlue(900);
+spawnConfettiSmall();
+} else {
+// flip back after short delay
+a.el.classList.remove('flipped'); b.el.classList.remove('flipped');
+if(appState.mode==='solo') curiosity.textContent = 'Errado! Tente novamente.';
+else {
+curiosityD.textContent = 'Errado!';
+// No modo Duo, se errar, o jogador ATUAL PERDE A VEZ
+switchPlayer();
+}
+}
+appState.flipped = [];
+appState.lock = false;
+// check round completed
+checkRoundCompletion();
+}
+
+// Função para alternar o jogador no modo Dupla
+function switchPlayer(){
+if(appState.mode !== 'duo') return;
+// Pausa o timer do jogador atual e inicia o próximo com 15s se o tempo dele tiver acabado
+const currentPlayer = appState.duo.activePlayer;
+const nextPlayer = currentPlayer === 1 ? 2 : 1;
+
+// O tempo é salvo no state do jogador
+if (currentPlayer === 1) {
+appState.duo.timeLeftP1 = appState.timeLeft; // Salva o tempo restante
+} else {
+appState.duo.timeLeftP2 = appState.timeLeft; // Salva o tempo restante
+}
+
+// Atribui o tempo do próximo jogador
+appState.duo.activePlayer = nextPlayer;
+if (nextPlayer === 1) {
+appState.timeLeft = appState.duo.timeLeftP1 > 0 ? appState.duo.timeLeftP1 : 15; // Pega o tempo salvo ou 15s
+} else {
+appState.timeLeft = appState.duo.timeLeftP2 > 0 ? appState.duo.timeLeftP2 : 15;
+}
+
+// Atualiza o visual do toggle e reinicia o timer com o novo tempo
+player1Toggle.classList.toggle('active', nextPlayer === 1);
+player2Toggle.classList.toggle('active', nextPlayer === 2);
+startTimer(); // Reinicia o timer com o novo appState.timeLeft
+updateDuoUI(); // Atualiza display do timer
+}
+
+
+// small confetti burst
+function spawnConfettiSmall(){ spawnConfetti(18); }
+
+// round completion: if matched count equals pairs*2 -> move to next round or end game after 3 rounds
+function checkRoundCompletion(){
+const matchedCount = (appState.mode==='solo') ? gameBoard.querySelectorAll('.card.matched').length : gameBoardDuo.querySelectorAll('.card.matched').length;
+const pairsNeeded = levelConfig[appState.level].pairs;
+if(matchedCount === pairsNeeded * 2){
+// advance to next round or end game
+clearInterval(appState.timer);
+appState.roundIndex++;
+if(appState.roundIndex >= bank.length){
+// game finished
+finishGame(true);
+} else {
+// show reading for next round, allow pular
+readingTitle.textContent = ` Leitura Rápida — ${bank[appState.roundIndex].theme}`;
+readingText.innerHTML = `<p>${bank[appState.roundIndex].reading}</p>`;
+if(appState.mode === 'solo') showScreen(readingScreen);
+else showScreen(readingScreen);
+}
+}
+}
+
+// timer logic
+function startTimer(){
+// clear if any
+clearInterval(appState.timer);
+// display initial labels
+updateTimerDisplays();
+appState.timer = setInterval(()=>{
+appState.timeLeft--;
+updateTimerDisplays();
+if(appState.timeLeft <= 0){
+clearInterval(appState.timer);
+if(appState.mode === 'solo'){
+finishGame(false);
+} else {
+// No modo Duo, se o tempo acaba, passa a vez e zera o tempo do jogador atual.
+// O jogador atual (activePlayer) perde o jogo SE o tempo do próximo jogador também for zero.
+const currentPlayer = appState.duo.activePlayer;
+
+if(currentPlayer === 1){
+appState.duo.timeLeftP1 = 0;
+if(appState.duo.timeLeftP2 <= 0) finishGame(false); // Game Over se P2 também estiver sem tempo
+else switchPlayer(); // Passa a vez para o P2 (que terá o tempo dele)
+} else {
+appState.duo.timeLeftP2 = 0;
+if(appState.duo.timeLeftP1 <= 0) finishGame(false); // Game Over se P1 também estiver sem tempo
+else switchPlayer(); // Passa a vez para o P1 (que terá o tempo dele)
+}
+}
+}
+}, 1000);
+}
+function updateTimerDisplays(){
+const minutes = Math.floor(appState.timeLeft / 60).toString().padStart(2,'0');
+const seconds = (appState.timeLeft % 60).toString().padStart(2,'0');
+if(appState.mode==='solo'){
+timerLabel.textContent = ` ${minutes}:${seconds}`;
+roundLabel.textContent = `Rodada ${appState.roundIndex+1} / 3 — ${bank[appState.roundIndex].theme}`;
+scoreLabel.textContent = `Pontuação: ${appState.solo.score}`;
+} else {
+// Usa o nome do jogador ativo no timer
+const activePlayerName = appState.duo.activePlayer === 1 ? appState.duo.name1 : appState.duo.name2;
+timerLabelD.textContent = ` ${activePlayerName}: ${minutes}:${seconds}`; // Mostra de quem é a vez e o tempo
+roundLabelD.textContent = `Rodada ${appState.roundIndex+1} / 3 — ${bank[appState.roundIndex].theme}`;
+scoreLabelD.textContent = `${appState.duo.name1}: ${appState.duo.score1} — ${appState.duo.name2}: ${appState.duo.score2}`;
+}
+}
+
+// finish game
+function finishGame(won){
+clearInterval(appState.timer);
+// hide boards/screens
+gameBoard.innerHTML=''; gameBoardDuo.innerHTML='';
+curiosity.textContent=''; curiosityD.textContent='';
+// compute totals
+if(appState.mode==='solo'){
+const pts = appState.solo.score;
+finalMessage.textContent = pts > 0 ? ' Parabéns!' : ' Poxa...';
+finalScore.textContent = `${appState.solo.name}: ${pts} pontos`;
+} else {
+const s1 = appState.duo.score1, s2 = appState.duo.score2;
+const winner = s1 === s2 ? 'Empate!' : (s1 > s2 ? `${appState.duo.name1} venceu!` : `${appState.duo.name2} venceu!`);
+finalMessage.textContent = winner;
+finalScore.textContent = `${appState.duo.name1}: ${s1} — ${appState.duo.name2}: ${s2}`;
+}
+// final confetti and big message only (no other UI)
+setThemeForEnd(); // ensure theme is set to current
+spawnConfettiSmall(); spawnConfettiSmall();
+showScreen(endScreen);
+}
+
+// theme set for end (keeps current theme)
+function setThemeForEnd(){
+setTheme(appState.themeColor);
+}
+
+// replay and home logic
+replayBtn.addEventListener('click', ()=>{
+// reset state but keep chosen mode/level/visual
+appState.roundIndex = 0;
+appState.solo.score = 0; appState.duo.score1 = 0; appState.duo.score2 = 0;
+appState.dailyTaken = false; appState.dailyBonus = {seconds:0,points:0};
+// start reading (will show daily if not taken via startBtn path)
+showScreen(menuScreen);
+});
+homeBtn.addEventListener('click', ()=>{
+// full reset
+location.reload();
+});
+
+// player toggles (duo). clicking selects which player is active for next flips
+// Estes botões não trocam mais o tempo do jogador, apenas atualizam o toggle visual (o tempo só troca no erro ou fim de tempo)
+player1Toggle.addEventListener('click', ()=>{
+// Só atualiza o visual se for a vez dele
+if(appState.duo.activePlayer !== 1) return;
+player1Toggle.classList.add('active'); player2Toggle.classList.remove('active');
+});
+player2Toggle.addEventListener('click', ()=>{
+// Só atualiza o visual se for a vez dele
+if(appState.duo.activePlayer !== 2) return;
+player2Toggle.classList.add('active'); player1Toggle.classList.remove('active');
+});
+
+// daily initial: set visual defaults
+setTheme('lilac');
+
+// update UI functions
+function updateSoloUI(){
+// apply theme
+setTheme(appState.themeColor);
+// initial labels & scores
+appState.timeLeft = levelConfig[appState.level].time + (appState.dailyBonus.seconds || 0);
+updateTimerDisplays();
+scoreLabel.textContent = `Pontuação: ${appState.solo.score}`;
+curiosity.textContent = '';
+}
+function updateDuoUI(){
+setTheme(appState.themeColor);
+
+// 1. Atualiza o texto dos botões de toggle (garante que os nomes estejam corretos)
+player1Toggle.textContent = appState.duo.name1;
+player2Toggle.textContent = appState.duo.name2;
+
+// 2. Configura o tempo inicial e o visual do toggle
+if(appState.duo.activePlayer === 1) {
+appState.timeLeft = appState.duo.timeLeftP1 > 0 ? appState.duo.timeLeftP1 : 15;
+player1Toggle.classList.add('active'); player2Toggle.classList.remove('active');
+} else {
+appState.timeLeft = appState.duo.timeLeftP2 > 0 ? appState.duo.timeLeftP2 : 15;
+player1Toggle.classList.remove('active'); player2Toggle.classList.add('active');
+}
+
+updateTimerDisplays(); // Usa o tempo e nome do jogador ativo
+scoreLabelD.textContent = `${appState.duo.name1}: ${appState.duo.score1} — ${appState.duo.name2}: ${appState.duo.score2}`;
+curiosityD.textContent = '';
+}
+
+// small confetti spawn wrapper used above (confetti center)
+function spawnConfettiSmall(){ spawnConfetti(20); }
+
+// ensure menu initial UI: set default selections
+document.querySelector('.levelBtn[data-level="easy"]').classList.add('active');
+document.querySelector('.colorBtn[data-color="lilac"]').classList.add('active');
+
+// Extra: clicking Start from menu should open daily or reading (wired earlier)
+// But user expects clicking elements to take effect: make sure dailyBtn works standalone
+dailyBtn.addEventListener('click', ()=> {
+if(!appState.dailyTaken) showScreen(dailyScreen);
+else alert('Desafio diário já utilizado nesta sessão.');
+});
+
+// Antes de iniciar a partida, garante que os nomes de P1/P2 estão nos toggles (mesmo que escondidos)
+// Com a nova função setPlayerNamesAndToggles, esta linha é redundante ou pode ser simplificada
+// Deixo apenas para garantir o texto inicial antes de qualquer interação, mas a lógica agora está em setPlayerNamesAndToggles.
+player1Toggle.textContent = duoName1Input.value.trim() || 'P1';
+player2Toggle.textContent = duoName2Input.value.trim() || 'P2';
+
+</script>
+</body>
+</html
